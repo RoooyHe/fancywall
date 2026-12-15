@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>相框设置 · 云南花事</title>
+<style>
+:root{color-scheme:light;font-family:system-ui,"Microsoft YaHei",sans-serif;color:#23342c;background:#f2eee3}
+*{box-sizing:border-box}
+body{margin:0}
+main{max-width:1120px;margin:auto;padding:clamp(22px,5vw,76px)}
+header{border-bottom:1px solid #c9cabb;margin-bottom:28px;padding-bottom:20px}
+nav{margin-top:16px}a{color:#2d523e}
+header p{margin:0 0 8px;color:#496254}
+h1{font-family:Georgia,"Songti SC","SimSun",serif;font-size:clamp(32px,5vw,54px);line-height:1.15;margin:0}
+.layout{display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}
+form{display:grid;gap:10px}
+label{font-weight:650}
+input,select,button{width:100%;min-height:44px;font:inherit;border:1px solid #9ca79b;border-radius:5px;padding:8px 12px}
+input,select{background:#fffcf2;color:#23342c;margin-bottom:10px}
+button{margin-top:4px;background:#2d523e;color:#fff;cursor:pointer;border-color:#2d523e}
+button:hover{background:#214331}
+:focus-visible{outline:3px solid #764425;outline-offset:3px}
+figure{margin:0}
+img{display:block;width:100%;height:auto;border:1px solid #c9cabb;background:#f8f3e4}
+figcaption,small{color:#425549;line-height:1.6}
+small{display:block;margin:-10px 0 8px}
+figcaption{margin-top:8px}
+.frame-status{font-size:14px;color:#425549;overflow-wrap:anywhere}
+.frame-status:empty{display:none}
+[role=status]{margin:0 0 16px;color:#344d3e}
+[role=status]:empty{display:none}
+@media(max-width:680px){.layout{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<header><p>云南花事</p><h1>相框设置</h1><nav><a href="/admin/flowers">花卉资料与入画诊断</a></nav></header>
+<p role="status">{{message}}</p>
+<div class="layout">
+<form action="/admin" method="post">
+<label for="mode">展示模式</label>
+<select id="mode" name="mode">
+{{modes}}
+</select>
+<label for="layout">构图方式</label>
+<select id="layout" name="layout">
+{{layouts}}
+</select>
+<label for="region">地区</label>
+<input id="region" name="region" value="{{region}}" maxlength="32" placeholder="昆明" aria-describedby="region-help">
+<small id="region-help">留空时，当季图版使用昆明。</small>
+<label for="month">花期月份</label>
+<select id="month" name="month">
+<option value="auto"{{month_auto}}>按北京时间自动</option>
+{{months}}
+</select>
+<label for="snapshot">模拟销量</label>
+<select id="snapshot" name="snapshot" aria-describedby="snapshot-help">
+<option value="auto"{{snapshot_auto}}>每日交替</option>
+{{snapshots}}
+</select>
+<small id="snapshot-help">模拟销量目前仅用于昆明的花卉排序。</small>
+<button type="submit">保存设置</button>
+</form>
+<figure>
+<img src="/admin/preview.png" alt="按当前生效设置生成的当季花卉图版" width="800" height="480">
+<figcaption>当前图版预览</figcaption>
+<p class="frame-status">{{frame_status}}</p>
+</figure>
+</div>
+</main>
+</body>
+</html>

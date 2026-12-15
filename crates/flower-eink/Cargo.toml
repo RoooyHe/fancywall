@@ -1,0 +1,11 @@
+[package]
+name = "flower-eink"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+flower-domain.workspace = true
+flower-render.workspace = true
+image.workspace = true
+fontdue.workspace = true

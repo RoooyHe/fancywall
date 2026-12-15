@@ -1,0 +1,8 @@
+[package]
+name = "flower-data"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+flower-domain.workspace = true

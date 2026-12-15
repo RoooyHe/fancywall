@@ -1,0 +1,61 @@
+[package]
+name = "yunnan-flower-frame-poc"
+version.workspace = true
+edition = "2024"
+publish = false
+default-run = "yunnan-flower-frame-poc"
+
+[features]
+default = ["native"]
+native = ["dep:makepad-widgets"]
+admin = ["dep:salvo", "dep:tokio"]
+
+[[bin]]
+name = "yunnan-flower-frame-poc"
+path = "src/main.rs"
+required-features = ["native"]
+
+[[bin]]
+name = "flower-admin"
+path = "src/bin/flower-admin/main.rs"
+required-features = ["admin"]
+
+[dependencies]
+salvo = { version = "1", default-features = false, features = ["http1", "server"], optional = true }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"], optional = true }
+# Makepad revision verified by the v0.6 prototype.
+makepad-widgets = { git = "https://github.com/makepad/makepad", rev = "15cf31c3a0f67f762acf7c382b8322554b6415d3", optional = true }
+flower-domain.workspace = true
+flower-content.workspace = true
+flower-store.workspace = true
+flower-render.workspace = true
+flower-eink.workspace = true
+image.workspace = true
+chrono = { version = "0.4.45", default-features = false, features = ["now"] }
+
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.7.0"
+edition = "2024"
+
+[workspace.dependencies]
+flower-data = { path = "crates/flower-data" }
+flower-domain = { path = "crates/flower-domain" }
+flower-content = { path = "crates/flower-content" }
+flower-store = { path = "crates/flower-store" }
+flower-render = { path = "crates/flower-render" }
+flower-eink = { path = "crates/flower-eink" }
+image = { version = "0.25", default-features = false, features = ["png"] }
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+fontdue = "0.9.5"
+serde_json = "1.0.157"
+serde = { version = "1.0.230", features = ["derive"] }
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2

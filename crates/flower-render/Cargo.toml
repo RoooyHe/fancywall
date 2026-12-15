@@ -1,0 +1,12 @@
+[package]
+name = "flower-render"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+flower-domain.workspace = true
+image.workspace = true
+
+[dev-dependencies]
+flower-content.workspace = true
