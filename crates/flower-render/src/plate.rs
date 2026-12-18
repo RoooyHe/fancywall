@@ -63,7 +63,14 @@ pub fn compose_at(
         }
     }
 
-    let count = plate.specimens.len().min(layout.specimen_limit());
+    let count = plate
+        .specimens
+        .len()
+        .min(if layout == PlateLayout::Bouquet {
+            plate.design.limit()
+        } else {
+            layout.specimen_limit()
+        });
     let mut artwork = Vec::with_capacity(count);
     for specimen in &plate.specimens[..count] {
         let mut pixels = assets.load(specimen)?.pixels.to_rgba8();
@@ -76,7 +83,7 @@ pub fn compose_at(
         artwork.push(pixels);
     }
     if layout == PlateLayout::Bouquet {
-        crate::bouquet::paint(&mut canvas, &artwork)?;
+        crate::bouquet::paint(&mut canvas, &artwork, plate.design)?;
         return Ok(canvas);
     }
     let placements = pack(&artwork, size);
@@ -357,6 +364,7 @@ mod tests {
         surplus.relative_path = "assets/flowers/missing-surplus-image.png".into();
         specimens.push(surplus);
         let scene = FlowerPlate {
+            design: Default::default(),
             region: "昆明".into(),
             specimens,
             mock_sales: false,

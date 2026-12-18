@@ -52,11 +52,13 @@ fn main() -> AppResult<()> {
     let image = if command == Some("seasonal") {
         let store = project_database()?;
         let settings = FrameSettings::from_store(&store)?;
-        let plate = SceneService::new(store).build_plate(
-            settings.selection(),
-            "昆明",
-            settings.mock_sales(),
-        )?;
+        let service = SceneService::new(store);
+        let mut plate = if settings.daily {
+            settings.display_plate(&service)?.1
+        } else {
+            service.build_plate(settings.selection(), "昆明", settings.mock_sales())?
+        };
+        plate.design = settings.design;
         let font = if plate.specimens.is_empty() {
             match font {
                 Some(path) => Some(std::fs::read(path)?),

@@ -48,7 +48,9 @@ fn catalog_body() -> AppResult<String> {
         settings.selection().month,
         mode.label(),
         settings.layout.label(),
-        if sales.is_empty() {
+        if settings.daily {
+            "每日一束花 · 按花期轮换"
+        } else if sales.is_empty() {
             "当前无销量数据"
         } else if plate.mock_sales {
             "当前排序使用模拟销量"
@@ -103,7 +105,7 @@ fn reason(decision: PlateDecision) -> String {
         PlateDecision::OutsideBloom => "当前月份不在花期内",
         PlateDecision::NoArtwork => "未配置图片",
         PlateDecision::NoMarketSales => "当前地区的销量快照无此花卉",
-        PlateDecision::BeyondLayoutLimit => "排名超出当前构图容量",
+        PlateDecision::BeyondLayoutLimit => "超出当前构图或花艺风格的容量",
         PlateDecision::NotSelectedForNote => "本次花鉴轮次选中了其他花卉",
     }
     .into()

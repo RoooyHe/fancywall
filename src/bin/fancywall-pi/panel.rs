@@ -170,3 +170,37 @@ pub fn refresh(buffers: &[Vec<u8>; 2]) -> AppResult<()> {
     println!("deep sleep: BUSY high");
     Ok(())
 }
+
+// Optional normally-open switch, BCM 22 to ground. The panel service
+// owns its own SPI and GPIO handles only while a refresh is in progress.
+pub fn watch_button() -> AppResult<()> {
+    const PIN: i32 = 22;
+    let chip = Chip(check("button chip", unsafe { lgGpiochipOpen(0) })?);
+    check("button input", unsafe {
+        lgGpioClaimInput(chip.0, PULL_UP, PIN)
+    })?;
+    let mut button = super::button::Button::default();
+    loop {
+        let pressed = check("button read", unsafe { lgGpioRead(chip.0, PIN) })? == 0;
+        if button.sample(pressed)
+            && let Err(e) = super::run(true, None, true)
+        {
+            eprintln!("button: {e}");
+        }
+        delay(20);
+    }
+}
+
+pub(super) fn advance() -> AppResult<bool> {
+    use yunnan_flower_frame_poc::{
+        flower_store::project_database, service::SceneService, settings::FrameSettings,
+    };
+    let store = project_database()?;
+    let settings = FrameSettings::from_store(&store)?;
+    let service = SceneService::new(store);
+    let Some(next) = settings.next_choice(&service, false)? else {
+        println!("button ignored: daily rotation off, locked, or too few flowers");
+        return Ok(false);
+    };
+    service.repository().change_bouquet(settings.choice, next)
+}

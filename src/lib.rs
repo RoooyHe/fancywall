@@ -6,3 +6,4 @@ pub use flower_eink::{eink_renderer, epd0426a02};
 pub mod frame_refresh;
 pub mod settings;
 pub mod panel_image;
+pub mod calendar;

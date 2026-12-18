@@ -36,11 +36,34 @@ figcaption{margin-top:8px}
 [role=status]{margin:0 0 16px;color:#344d3e}
 [role=status]:empty{display:none}
 @media(max-width:680px){.layout{grid-template-columns:1fr}figure{grid-row:1}header{margin-bottom:16px}}
+.bouquet{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.bouquet button{flex:1;min-width:110px}
+.bouquet .reset{background:transparent;color:#2d523e;text-decoration:underline;border:none;font-size:14px}
+[hidden]{display:none!important}
+figure{position:sticky;top:12px}
+.tools{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.tools select{width:auto;flex:1;margin:0}
+.tools button{width:auto;margin:0}
+#calendar-box{padding:10px 12px;background:#e3e9dc;border-radius:6px}
+#calendar-box label{display:flex;align-items:center;gap:10px}
+#calendar-box input{width:20px;margin:0;min-height:32px;accent-color:#2d523e}
+#calendar-box small{margin:4px 0}
+@media(max-width:680px){figure{position:static}.tools{flex-wrap:wrap}#art select{margin-top:6px}}
+@media(max-width:680px) and (min-height:540px){
+  .layout{align-items:start}
+  figure.editing{position:sticky;top:0;z-index:2;background:#f2eee3;padding:8px 0;border-bottom:1px solid #bcc6b9}
+  figure.editing>img{max-height:25vh;object-fit:contain;background:white}
+  figure.editing>.frame-status,figure.editing>details{display:none}
+  figure.editing figcaption{font-size:13px;margin:4px 0}
+  figure.editing .tools{margin-bottom:5px}
+  form[action="/admin"] :is(input,select,button,summary){scroll-margin-top:calc(25vh + 112px)}
+}
+@media(min-width:681px){figure{max-height:calc(100vh - 24px);overflow:auto}}
 </style>
 </head>
 <body>
 <main>
-<header><p>云南花事</p><h1>相框设置</h1><nav><a href="/admin/flowers">花卉资料与入画诊断</a></nav></header>
+<header><p>云南花事</p><h1>相框设置</h1><nav><a href="/admin/gallery">历史画廊</a>　<a href="/admin/gallery?favorites=1">收藏夹</a>　<a href="/admin/flowers">花卉资料与入画诊断</a></nav></header>
 <p role="status">{{message}}</p>
 <div class="layout">
 <form action="/admin" method="post">
@@ -52,6 +75,17 @@ figcaption{margin-top:8px}
 <select id="layout" name="layout">
 {{layouts}}
 </select>
+<div id="art">
+<label for="style">花艺风格</label>
+<select id="style" name="style">{{styles}}</select>
+<small id="recipe"></small>
+<label for="vessel">花器</label>
+<select id="vessel" name="vessel">{{vessels}}</select>
+</div>
+<label style="display:flex;align-items:center;gap:10px"><input type="checkbox" style="width:20px;margin:0;accent-color:#2d523e" name="daily" id="daily" {{daily}}>每日一束花</label>
+<small id="daily-note">按地区和花期轮换主花、配花。默认北京时间早上 8 点换花。</small>
+<div id="calendar-box"><label><input type="checkbox" name="calendar" {{calendar}}>节气与节日主题</label>
+<small>{{theme}}。主题日自动搭配花器和构图，其他日期使用自选风格。</small></div>
 <label for="region">地区</label>
 <input id="region" name="region" value="{{region}}" maxlength="32" placeholder="昆明" aria-describedby="region-help">
 <small id="region-help">留空时，当季图版使用昆明。</small>
@@ -68,15 +102,100 @@ figcaption{margin-top:8px}
 <small id="snapshot-help">模拟销量目前仅用于昆明的花卉排序。</small>
 {{device}}<button class="secondary" type="submit">保存并预览</button>
 </form>
-<figure>
-<img src="/admin/preview.png" onerror="this.hidden=true;this.style.display='none';this.nextElementSibling.textContent='暂无可用画面，请检查花期和入画诊断。'" alt="按当前生效设置生成的当季花卉图版" width="800" height="480">
-<figcaption>已保存设置的预览</figcaption>
-<p class="frame-status">{{frame_status}}</p>
+<figure data-default="{{view}}">
+<div class="tools"><label for="view">预览</label><select id="view"><option value="color">彩色纸本</option><option value="ink">墨水屏</option></select><button class="secondary" id="undo" type="button" hidden>撤销修改</button></div>
+<img src="{{preview_url}}" onerror="this.hidden=true;this.style.display='none';this.nextElementSibling.textContent='暂无可用画面，请检查花期和入画诊断。'" alt="按当前生效设置生成的当季花卉图版" width="800" height="480">
+<figcaption role="status">已保存设置的预览</figcaption>
+<div id="saved">{{favorite}}{{controls}}</div><p class="frame-status">{{frame_status}}</p>
 {{last}}</figure>
 </div>
 </main>
 <script>
-document.querySelector('form').addEventListener('submit',e=>{
+const field=id=>document.getElementById(id);
+function showArt(){
+  field('art').hidden=field('layout').value!=='bouquet';
+  const notes={round:'最多九种，花冠饱满 · 青花瓷瓶',chinese:'最多五种，高低错落 · 青瓷长颈瓶',ikebana:'最多三种，斜枝留白 · 墨釉浅水盘',meadow:'最多七种，自然舒展 · 赤陶罐',single:'同一品种，五枝成束 · 青瓷长颈瓶'};
+  const [note,vase]=notes[field('style').value].split(' · ');
+  field('recipe').textContent=note+(field('vessel').value==='auto'?' · '+vase:'');
+}
+field('style').onchange=field('vessel').onchange=showArt;
+function syncDaily(){
+  showArt();
+  const enabled=field('daily').checked;
+  field('calendar-box').hidden=!enabled;
+  field('snapshot').closest('form').querySelector('label[for=snapshot]').hidden=enabled;
+  field('snapshot').hidden=enabled;
+  field('snapshot-help').textContent=enabled?'每日花束不按模拟销量排序。':'模拟销量目前仅用于昆明的花卉排序。';
+}
+field('daily').onchange=()=>{
+  if(field('daily').checked){
+    field('mode').value='seasonal';
+    field('layout').value='bouquet';
+    if(field('hour'))field('hour').value='8';
+  }
+  syncDaily();
+};
+for(const id of ['mode','layout'])field(id).onchange=()=>{
+  if(field('mode').value!=='seasonal'||field('layout').value!=='bouquet')field('daily').checked=false;
+  syncDaily();
+};
+syncDaily();
+const settings=document.querySelector('form');
+const photo=document.querySelector('figure>img');
+const caption=document.querySelector('figcaption');
+const original=photo.src;
+const view=field('view');
+view.value=photo.parentElement.dataset.default;
+let timer,rev=0,dirty=false,objectURL,loading=false,queued=false;
+function schedule(){
+  ++rev;
+  clearTimeout(timer);
+  caption.textContent='正在生成预览…';
+  field('saved').hidden=dirty || view.value!==photo.parentElement.dataset.default;
+  timer=setTimeout(preview,320);
+}
+async function preview(){
+  if(loading){queued=true;return}
+  loading=true;
+  const id=rev;
+  try{
+    const data=new URLSearchParams(new FormData(settings));
+    const response=await fetch('/admin?draft=1&view='+view.value,{method:'POST',body:data});
+    if(!response.ok || !response.headers.get('content-type')?.startsWith('image/png'))throw Error();
+    const blob=await response.blob();
+    if(id!==rev)return;
+    if(objectURL)URL.revokeObjectURL(objectURL);
+    objectURL=URL.createObjectURL(blob);
+    photo.hidden=false;photo.style.display='';photo.src=objectURL;
+    caption.textContent=dirty?'草稿预览 · 尚未保存，屏幕不会变化':'已保存设置的预览';
+  }catch{
+    if(id===rev){photo.hidden=true;caption.textContent='无法生成预览，请检查地区、花期和素材。'}
+  }finally{
+    loading=false;
+    if(queued){queued=false;clearTimeout(timer);preview()}
+  }
+}
+view.onchange=schedule;
+settings.addEventListener('input',event=>{
+  dirty=true;photo.parentElement.classList.add('editing');field('undo').hidden=false;
+  if(['contrast','brightness','gray'].includes(event.target.name))view.value='ink';
+  schedule();
+  if(event.target.type!=='range'&&event.target.type!=='text'&&event.target.id!=='region'){
+    requestAnimationFrame(()=>{
+      if(innerWidth<=680&&event.target.getBoundingClientRect().top<photo.parentElement.getBoundingClientRect().bottom)
+        event.target.scrollIntoView({block:'start'});
+    });
+  }
+});
+field('undo').onclick=()=>{
+  clearTimeout(timer);queued=false;++rev;dirty=false;settings.reset();syncDaily();
+  photo.parentElement.classList.remove('editing');field('undo').hidden=true;field('saved').hidden=false;
+  view.value=photo.parentElement.dataset.default;
+  if(objectURL)URL.revokeObjectURL(objectURL);
+  photo.hidden=false;photo.style.display='';photo.src=original;
+  caption.textContent='已保存设置的预览';
+};
+settings.addEventListener('submit',e=>{
 if(e.submitter?.value==='send'){
 e.submitter.textContent='正在刷新，请稍候…';
 e.submitter.style.pointerEvents='none';
