@@ -9,6 +9,12 @@ default-run = "yunnan-flower-frame-poc"
 default = ["native"]
 native = ["dep:makepad-widgets"]
 admin = ["dep:salvo", "dep:tokio"]
+pi = []
+
+[[bin]]
+name = "fancywall-pi"
+path = "src/bin/fancywall-pi/main.rs"
+required-features = ["pi"]
 
 [[bin]]
 name = "yunnan-flower-frame-poc"

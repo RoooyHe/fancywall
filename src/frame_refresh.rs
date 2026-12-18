@@ -212,7 +212,7 @@ mod tests {
             .list()?
             .into_iter()
             .filter_map(|record| record.image)
-            .take(7)
+            .take(PlateLayout::Bouquet.specimen_limit() + 1)
             .collect();
         let candidate = |mut specimens: Vec<crate::flower::FlowerImage>,
                          shuffle: bool|

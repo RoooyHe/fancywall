@@ -11,6 +11,15 @@ use flower_domain::{
 
 pub struct SqliteFlowerStore(Connection);
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PanelOptions {
+    pub brightness: i16,
+    pub contrast: i16,
+    pub native: bool,
+    // -1 manual, None hourly, 0..=23 local hour in China
+    pub hour: Option<i8>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FrameRuntime {
     pub last_success_at: Option<i64>,
@@ -58,6 +67,13 @@ impl SqliteFlowerStore {
                 region TEXT,
                 month INTEGER CHECK (month BETWEEN 1 AND 12),
                 mock_snapshot INTEGER CHECK (mock_snapshot BETWEEN 0 AND 2)
+            );
+            CREATE TABLE IF NOT EXISTS panel_options (
+                id INTEGER PRIMARY KEY CHECK(id=1),
+                brightness INTEGER NOT NULL CHECK(brightness BETWEEN -50 AND 50),
+                contrast INTEGER NOT NULL CHECK(contrast BETWEEN -50 AND 50),
+                native INTEGER NOT NULL,
+                hour INTEGER CHECK(hour BETWEEN -1 AND 23)
             );
             CREATE TABLE IF NOT EXISTS frame_runtime (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -140,6 +156,41 @@ impl SqliteFlowerStore {
             )
             .optional()?
             .unwrap_or_default())
+    }
+
+    pub fn panel_options(&self) -> AppResult<PanelOptions> {
+        Ok(self
+            .0
+            .query_row(
+                "SELECT brightness,contrast,native,hour FROM panel_options WHERE id=1",
+                [],
+                |r| {
+                    Ok(PanelOptions {
+                        brightness: r.get(0)?,
+                        contrast: r.get(1)?,
+                        native: r.get(2)?,
+                        hour: r.get(3)?,
+                    })
+                },
+            )
+            .optional()?
+            .unwrap_or_default())
+    }
+
+    pub fn save_panel(&self, prefs: &FramePreferences, options: PanelOptions) -> AppResult<()> {
+        let tx = self.0.unchecked_transaction()?;
+        self.save_frame_preferences(prefs)?;
+        tx.execute(
+            "INSERT OR REPLACE INTO panel_options VALUES(1,?1,?2,?3,?4)",
+            (
+                options.brightness,
+                options.contrast,
+                options.native,
+                options.hour,
+            ),
+        )?;
+        tx.commit()?;
+        Ok(())
     }
 
     pub fn save_frame_preferences(&self, preferences: &FramePreferences) -> AppResult<()> {

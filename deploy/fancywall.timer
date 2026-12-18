@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh Fancywall on startup and hourly
+
+[Timer]
+OnStartupSec=45s
+OnUnitActiveSec=1h
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
+

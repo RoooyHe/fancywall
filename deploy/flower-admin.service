@@ -1,0 +1,14 @@
+[Unit]
+Description=Fancywall LAN control
+
+[Service]
+WorkingDirectory=%h/fancywall
+Environment=FLOWER_ASSET_ROOT=%h/fancywall
+EnvironmentFile=%h/fancywall/admin.env
+ExecStart=%h/fancywall/flower-admin
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

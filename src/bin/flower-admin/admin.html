@@ -19,7 +19,12 @@ label{font-weight:650}
 input,select,button{width:100%;min-height:44px;font:inherit;border:1px solid #9ca79b;border-radius:5px;padding:8px 12px}
 input,select{background:#fffcf2;color:#23342c;margin-bottom:10px}
 button{margin-top:4px;background:#2d523e;color:#fff;cursor:pointer;border-color:#2d523e}
-button:hover{background:#214331}
+details{border-top:1px solid #c9cabb;padding:14px 0}
+summary{cursor:pointer;font-weight:600;margin-bottom:12px}
+details label{display:block;margin:8px 0}
+input[type=range]{padding:0;accent-color:#2d523e}
+.secondary{background:transparent;color:#2d523e}
+button:hover{background:#214331;color:white}
 :focus-visible{outline:3px solid #764425;outline-offset:3px}
 figure{margin:0}
 img{display:block;width:100%;height:auto;border:1px solid #c9cabb;background:#f8f3e4}
@@ -30,7 +35,7 @@ figcaption{margin-top:8px}
 .frame-status:empty{display:none}
 [role=status]{margin:0 0 16px;color:#344d3e}
 [role=status]:empty{display:none}
-@media(max-width:680px){.layout{grid-template-columns:1fr}}
+@media(max-width:680px){.layout{grid-template-columns:1fr}figure{grid-row:1}header{margin-bottom:16px}}
 </style>
 </head>
 <body>
@@ -61,14 +66,21 @@ figcaption{margin-top:8px}
 {{snapshots}}
 </select>
 <small id="snapshot-help">模拟销量目前仅用于昆明的花卉排序。</small>
-<button type="submit">保存设置</button>
+{{device}}<button class="secondary" type="submit">保存并预览</button>
 </form>
 <figure>
-<img src="/admin/preview.png" alt="按当前生效设置生成的当季花卉图版" width="800" height="480">
-<figcaption>当前图版预览</figcaption>
+<img src="/admin/preview.png" onerror="this.hidden=true;this.style.display='none';this.nextElementSibling.textContent='暂无可用画面，请检查花期和入画诊断。'" alt="按当前生效设置生成的当季花卉图版" width="800" height="480">
+<figcaption>已保存设置的预览</figcaption>
 <p class="frame-status">{{frame_status}}</p>
-</figure>
+{{last}}</figure>
 </div>
 </main>
-</body>
+<script>
+document.querySelector('form').addEventListener('submit',e=>{
+if(e.submitter?.value==='send'){
+e.submitter.textContent='正在刷新，请稍候…';
+e.submitter.style.pointerEvents='none';
+}
+});
+</script></body>
 </html>
