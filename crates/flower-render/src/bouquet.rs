@@ -5,34 +5,37 @@ use image::{
 
 use crate::AppResult;
 
-// Each recipe is ordered by flower rank: lateral reach, height, and silhouette width.
-fn arrangement(count: usize) -> &'static [(f32, f32, f32)] {
+// Ranked stems: lateral reach and tip height, in canvas units.
+fn arrangement(count: usize) -> &'static [(f32, f32)] {
     match count {
         0 => &[],
-        1 => &[(-0.08, 0.17, 0.92)],
-        2 => &[(-0.13, 0.22, 0.86), (0.18, 0.16, 0.66)],
-        3 => &[(-0.09, 0.24, 0.86), (0.16, 0.12, 0.62), (-0.28, 0.32, 0.63)],
+        1 => &[(-0.055, 0.12)],
+        2 => &[(-0.11, 0.22), (0.20, 0.09)],
+        3 => &[(-0.07, 0.245), (0.21, 0.087), (-0.305, 0.39)],
         4 => &[
-            (-0.08, 0.27, 0.80),
-            (0.17, 0.12, 0.65),
-            (-0.28, 0.34, 0.58),
-            (0.27, 0.37, 0.62),
+            (-0.075, 0.245),
+            (0.185, 0.09),
+            (-0.31, 0.40),
+            (0.245, 0.435),
         ],
         5 => &[
-            (-0.06, 0.28, 0.79),
-            (0.20, 0.17, 0.62),
-            (-0.26, 0.34, 0.65),
-            (0.28, 0.39, 0.59),
-            (-0.16, 0.15, 0.53),
+            (-0.075, 0.255),
+            (0.155, 0.07),
+            (-0.33, 0.43),
+            (0.255, 0.40),
+            (-0.23, 0.18),
         ],
         _ => &[
-            (-0.07, 0.29, 0.80),
-            (0.20, 0.24, 0.64),
-            (-0.28, 0.34, 0.65),
-            (0.29, 0.39, 0.57),
-            (-0.16, 0.16, 0.56),
-            (0.045, 0.10, 0.48),
-        ],
+            (-0.064, 0.175),
+            (0.401, 0.206),
+            (-0.397, 0.346),
+            (0.245, 0.265),
+            (-0.239, 0.125),
+            (0.093, 0.027),
+            (-0.251, 0.424),
+            (0.226, 0.423),
+            (0.004, 0.399),
+        ][..count],
     }
 }
 
@@ -42,16 +45,17 @@ pub(super) fn paint(canvas: &mut RgbImage, artwork: &[RgbaImage]) -> AppResult<(
     }
     let (width, height) = (canvas.width() as f32, canvas.height() as f32);
     let center = width * 0.50;
-    let base = (height * 0.928).round() as u32;
+    let base = (height * 0.968).round() as u32;
 
     let vase = image::load_from_memory_with_format(
         include_bytes!("../../../assets/flowers/blue-white-vase.png"),
         image::ImageFormat::Png,
     )?;
+    let vase_height = (height * 0.245).min(width * 0.44);
     let vase = vase
-        .resize(
-            (width * 0.44) as u32,
-            (height * 0.315) as u32,
+        .resize_exact(
+            (vase_height * 1.04) as u32,
+            vase_height as u32,
             FilterType::Lanczos3,
         )
         .to_rgba8();
@@ -71,15 +75,24 @@ pub(super) fn paint(canvas: &mut RgbImage, artwork: &[RgbaImage]) -> AppResult<(
     );
     paint_vase_rows(canvas, &vase, vase_left, vase_top, 0..rim_y);
 
-    let spread = width.min(height * if artwork.len() <= 3 { 1.33 } else { 1.52 });
-    for (flower, &(out, y, thickness)) in artwork.iter().zip(arrangement(artwork.len())).rev() {
-        let root_x = center + out * mouth * 1.75;
+    let spread = (width * 0.91).min(height * 1.65);
+    let recipe = arrangement(artwork.len());
+    // Paint tall supporting stems first. The front row overlaps the neck,
+    // then the lip of the vase hides the cut ends.
+    for index in [5, 1, 4, 2, 3, 0, 6, 7, 8] {
+        let Some(&(out, y)) = recipe.get(index) else {
+            continue;
+        };
+        let flower = &artwork[index];
+        let root_x = center + out * mouth;
         place_stem(
             canvas,
             flower,
-            (root_x, root_y),
+            (
+                root_x,
+                root_y + if index == 8 { height * 0.072 } else { 0.0 },
+            ),
             (center + out * spread, height * y),
-            thickness,
         );
     }
 
@@ -104,20 +117,29 @@ fn paint_vase_rows(
     }
 }
 
-fn place_stem(
-    canvas: &mut RgbImage,
-    image: &RgbaImage,
-    root: (f32, f32),
-    tip: (f32, f32),
-    thickness: f32,
-) {
+fn place_stem(canvas: &mut RgbImage, image: &RgbaImage, root: (f32, f32), tip: (f32, f32)) {
+    let up = (tip.0 - root.0, tip.1 - root.1);
+    let length = up.0.hypot(up.1);
+    // Filter high-resolution illustrations before rotation so fine lines survive downsampling.
+    let filtered;
+    let image = if image.height() as f32 > length * 1.25 {
+        let scale = (length * 1.15 / image.height() as f32)
+            .min(canvas.width() as f32 * 0.5 / image.width() as f32);
+        filtered = image::imageops::resize(
+            image,
+            (image.width() as f32 * scale).round().max(1.) as u32,
+            (length * 1.15).round() as u32,
+            FilterType::Lanczos3,
+        );
+        &filtered
+    } else {
+        image
+    };
     let iw = image.width() as f32;
     let ih = image.height() as f32;
     let foot = stem_foot(image);
-    let up = (tip.0 - root.0, tip.1 - root.1);
-    let length = up.0.hypot(up.1);
     let side = (-up.1 / length, up.0 / length);
-    let sx = length / ih * thickness;
+    let sx = (length / ih).min(canvas.width() as f32 * 0.40 / iw);
     let half_step = 0.5 / length;
     let corners = [0.0, iw].into_iter().flat_map(|x| {
         [0.0, 1.0].map(move |t| {
@@ -139,7 +161,7 @@ fn place_stem(
             let dx = x as f32 + 0.5 - root.0;
             let dy = y as f32 + 0.5 - root.1;
             let v = 1.0 - (dx * up.0 + dy * up.1) / (length * length);
-            let taper = 0.50 + 0.50 * ((1.0 - v) * 5.0).clamp(0.0, 1.0);
+            let taper = 0.60 + 0.40 * ((1.0 - v) * 7.0).clamp(0.0, 1.0);
             let u = ((dx * side.0 + dy * side.1) / (sx * taper) + foot) / iw;
             if v <= 1.0 - half_step {
                 if let Some(pixel) = sample_bilinear(image, u, v) {
@@ -205,14 +227,13 @@ mod tests {
         for count in 1..=PlateLayout::Bouquet.specimen_limit() {
             let recipe = arrangement(count);
             assert_eq!(recipe.len(), count);
-            for &(reach, top, thickness) in recipe {
-                assert!(reach.abs() < 0.33);
-                assert!((0.09..=0.45).contains(&top));
-                assert!((0.45..=0.95).contains(&thickness));
+            for &(reach, top) in recipe {
+                assert!(reach.abs() < 0.41);
+                assert!((0.02..=0.5).contains(&top));
             }
             if count > 2 {
-                assert!(recipe.iter().any(|&(reach, _, _)| reach < -0.20));
-                assert!(recipe.iter().any(|&(reach, _, _)| reach > 0.12));
+                assert!(recipe.iter().any(|&(reach, _)| reach < -0.20));
+                assert!(recipe.iter().any(|&(reach, _)| reach > 0.12));
             }
         }
     }

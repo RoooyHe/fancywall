@@ -44,7 +44,7 @@ impl PlateLayout {
     pub const fn specimen_limit(self) -> usize {
         match self {
             Self::Tiled => MAX_PLATE_SPECIMENS,
-            Self::Bouquet => 6,
+            Self::Bouquet => 9,
         }
     }
 

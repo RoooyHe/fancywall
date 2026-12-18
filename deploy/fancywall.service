@@ -1,0 +1,10 @@
+[Unit]
+Description=Render Fancywall and refresh EPD0426A02
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/fancywall
+Environment=FLOWER_ASSET_ROOT=%h/fancywall
+ExecStart=%h/fancywall/fancywall-pi --auto
+TimeoutStartSec=120
+

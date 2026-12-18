@@ -344,7 +344,7 @@ mod tests {
     }
 
     #[test]
-    fn bouquet_uses_only_the_first_six_ranked_specimens() -> AppResult<()> {
+    fn bouquet_uses_only_the_first_ranked_specimens() -> AppResult<()> {
         use flower_content::service::{DemoFlowerRepository, FlowerRepository};
 
         let image = DemoFlowerRepository
@@ -352,7 +352,7 @@ mod tests {
             .unwrap()
             .image
             .unwrap();
-        let mut specimens = vec![image.clone(); 6];
+        let mut specimens = vec![image.clone(); PlateLayout::Bouquet.specimen_limit()];
         let mut surplus = image;
         surplus.relative_path = "assets/flowers/missing-surplus-image.png".into();
         specimens.push(surplus);

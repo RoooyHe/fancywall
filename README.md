@@ -201,7 +201,7 @@ cargo run --locked --no-default-features --bin export-eink -- preview-portrait t
 cargo run --locked --no-default-features --bin export-eink -- preview target/flower-frame-landscape.png
 ```
 
-后台的「构图方式」可在平铺与插花之间切换，独立于当季图版、昨日花市和今日花鉴。插花模式从当前入选花卉中取前六种，允许花枝和花叶前后遮挡，在青花瓷瓶口汇拢。旧配置默认平铺。Makepad、后台预览和当季 E-Ink 导出读取同一项构图设置。
+后台的「构图方式」可在平铺与插花之间切换，独立于当季图版、昨日花市和今日花鉴。插花模式从当前入选花卉中取前九种，按后排高枝、中层主花和前排花冠分层排列，在青花瓷瓶口汇拢。旧配置默认平铺。Makepad、后台预览和当季 E-Ink 导出读取同一项构图设置。
 
 ### 相框刷新状态
 

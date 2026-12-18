@@ -129,19 +129,72 @@ pub async fn edit(req: &Request, res: &mut Response) {
 
 #[handler]
 pub async fn save(req: &mut Request, res: &mut Response) {
+    if super::LAN.get().is_some() {
+        req.set_secure_max_size(9 * 1024 * 1024);
+    }
     let Ok(form) = req.form_data().await else {
         res.status_code(StatusCode::BAD_REQUEST);
         return;
     };
     let field = |key: &str| form.fields.get(key).map_or("", |value| value.trim());
-    let (flower, message) = parse_edit(field);
+    let upload = form
+        .files
+        .get("png")
+        .filter(|f| super::LAN.get().is_some() && f.size() > 0);
+    let path = format!(
+        "assets/uploads/{}.png",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    );
+    let (flower, message) = parse_edit(|key| {
+        if key == "path" && upload.is_some() {
+            path.as_str()
+        } else {
+            field(key)
+        }
+    });
     if !message.is_empty() {
         res.status_code(StatusCode::BAD_REQUEST);
         editor(res, &flower, message);
         return;
     }
     let id = flower.id.clone();
-    match tokio::task::spawn_blocking(move || save_existing(&project_database()?, flower)).await {
+    let upload = upload.cloned();
+    match tokio::task::spawn_blocking(move || {
+        let store = project_database()?;
+        let Some(file) = upload else {
+            return save_existing(&store, flower);
+        };
+        if store.find_by_id(&flower.id)?.is_none() {
+            return Ok(false);
+        }
+        if file.size() > 8 * 1024 * 1024 {
+            return Err("PNG size limit".into());
+        }
+        let bytes = std::fs::read(file.path())?;
+        let (w, h) =
+            image::ImageReader::with_format(std::io::Cursor::new(&bytes), image::ImageFormat::Png)
+                .into_dimensions()?;
+        if w > 4096 || h > 4096 || w * h > 8_000_000 {
+            return Err("PNG dimensions".into());
+        }
+        let pixels = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)?;
+        std::fs::create_dir_all("assets/uploads")?;
+        let mut output = std::io::BufWriter::new(std::fs::File::create_new(&path)?);
+        let result = (|| -> AppResult<bool> {
+            pixels.write_to(&mut output, image::ImageFormat::Png)?;
+            std::io::Write::flush(&mut output)?;
+            save_existing(&store, flower)
+        })();
+        if !matches!(result, Ok(true)) {
+            let _ = std::fs::remove_file(&path);
+        }
+        result
+    })
+    .await
+    {
         Ok(Ok(true)) => res.render(Redirect::other(format!(
             "/admin/flower?id={}&saved=1",
             query_value(&id)
@@ -201,7 +254,7 @@ fn parse_edit<'a>(field: impl Fn(&str) -> &'a str) -> (Flower, &'static str) {
     } else if flower.validate().is_err() {
         "请填写花名、学名、分布地区和简介，并将花期设为 1 至 12 月。"
     } else if !path.is_empty() && !valid_image_path(path) {
-        "请填写 assets 目录下的相对 PNG 路径，例如 flowers/plate-example.png。"
+        "请填写 相对 PNG 路径，例如 assets/flowers/plate-example.png。"
     } else if invalid_source(&flower.source)
         || flower
             .image
@@ -284,11 +337,18 @@ fn editor(res: &mut Response, flower: &Flower, message: &str) {
     body.push_str("</select></label></fieldset><fieldset><legend>资料来源</legend>");
     source_fields(&mut body, "data", Some(&flower.source));
     body.push_str("</fieldset><fieldset><legend>图片与授权</legend>");
+    if super::LAN.get().is_some() {
+        body.push_str(r#"<label>替换图片<input type="file" name="png" accept="image/png" onchange="if(this.files.length){this.form.commercial.value='';this.form.image_verified.checked=false;for(const key of ['image_name','image_url','image_license'])this.form.elements[key].value=''}"></label><small>PNG，最多 8 MB、800 万像素，单边不超过 4096。上传后请重新填写图片授权。</small>"#);
+        body = body.replace(
+            "<form action=",
+            r#"<form enctype="multipart/form-data" action="#,
+        );
+    }
     let image = flower.image.as_ref();
     input(
         &mut body,
         "path",
-        "PNG 路径（相对 assets 目录，留空移除图片）",
+        "PNG 路径（相对项目目录，留空移除图片关联）",
         image.map_or("", |image| &image.relative_path),
     );
     source_fields(&mut body, "image", image.map(|image| &image.attribution));
