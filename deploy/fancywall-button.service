@@ -1,0 +1,12 @@
+[Unit]
+Description=Fancywall optional bouquet switch on BCM 22
+
+[Service]
+WorkingDirectory=%h/fancywall
+Environment=FLOWER_ASSET_ROOT=%h/fancywall
+ExecStart=%h/fancywall/fancywall-pi --button
+Restart=on-failure
+RestartSec=15
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>花束画廊 · 云南花事</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f3eb;color:#223d30;font:16px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1200px;margin:auto;padding:clamp(18px,4vw,54px)}
+header,nav,.meta,.actions,.edit,footer{display:flex;align-items:center;gap:12px}
+header,.meta,footer{justify-content:space-between}
+a{color:inherit;text-underline-offset:5px}
+header{border-bottom:1px solid #cad0c4;padding-bottom:16px}
+h1,h2{font-family:"Songti SC",SimSun,serif;margin:0}
+h1{font-size:clamp(32px,5vw,52px);margin:24px 0 10px}
+nav{gap:24px}nav a{padding:9px 0;text-decoration:none;color:#58685f}
+.history .all,.favorites .fav{font-weight:700;color:#214531;border-bottom:3px solid}
+p,.meta,summary{color:#57665e;font-size:14px}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));gap:22px}
+article{border:1px solid #d6d8cd;border-radius:12px;overflow:hidden;background:#fffef9;max-width:540px}
+.picture,img{display:block;width:100%;height:auto}
+.info{padding:15px 18px}
+.meta{font-size:13px;letter-spacing:.04em}
+h2{font-size:23px;overflow-wrap:anywhere;margin:5px 0 13px}
+button,input{color:#224a36;font:inherit;background:transparent;border-radius:7px;border:1px solid #a4b1a3;padding:8px 14px;min-height:44px}
+input{min-width:0;flex:1}
+button,summary{cursor:pointer}
+button[aria-pressed=true]{color:#984137;background:#fff3ec;border-color:#e2c2ba}
+.primary,button:hover{color:white;background:#29563d}
+summary{padding:14px 0 3px}
+.empty{padding:60px 15px;text-align:center;border-block:1px solid #d6d8cd}
+footer{margin-top:24px}
+[role=status]{color:#81402d;font-weight:600}
+dialog{width:min(94vw,880px);padding:12px;border:none;border-radius:12px;background:#fffef9;color:inherit}
+dialog::backdrop{background:#172a21c9}
+dialog img{max-height:70vh;object-fit:contain}
+dialog nav{justify-content:space-between;gap:6px;margin-top:12px}
+dialog h2{font-size:18px;margin:0 0 10px}
+@media(max-width:520px){dialog button{padding:6px 9px}}
+</style></head>
+<body class="{{tab}}"><main>
+<header><strong>云南花事</strong><a href="/admin">返回相框设置</a></header>
+<h1>花束画廊</h1>
+<nav><a class="all" href="/admin/gallery">全部历史</a><a class="fav" href="?favorites=1">我的收藏</a></nav>
+<p>点击画面放大，左右滑动切换本页花束。保留最近 90 张未收藏画面，收藏长期保留。</p>
+<p role="status">{{message}}</p>
+<section>{{cards}}</section><footer>{{pager}}</footer>
+</main><dialog id="viewer" aria-labelledby="name"><h2 id="name"></h2><img alt=""><nav><button id="prev">上一张</button><a target="_blank" rel="noopener">原图</a><button id="next">下一张</button><button class="primary" id="close">关闭</button></nav></dialog>
+<script>
+const viewer=document.querySelector('dialog'),pics=[...document.querySelectorAll('.picture')];
+let index=0,start;
+function show(i){
+  index=(i+pics.length)%pics.length;
+  const link=pics[index],name=link.parentElement.querySelector('h2').textContent;
+  viewer.querySelector('h2').textContent=name+' · '+(index+1)+' / '+pics.length;
+  viewer.querySelector('img').src=link.href;viewer.querySelector('img').alt=name;
+  viewer.querySelector('a').href=link.href;
+}
+pics.forEach((link,i)=>link.onclick=e=>{
+  if(!viewer.showModal||e.ctrlKey||e.metaKey)return;
+  e.preventDefault();show(i);viewer.showModal();
+});
+for(const [id,delta] of [['prev',-1],['next',1]]){
+ const button=document.getElementById(id);
+ button.disabled=pics.length<2;button.onclick=()=>show(index+delta);
+}
+document.getElementById('close').onclick=()=>viewer.close();
+viewer.onkeydown=e=>{if(e.key==='ArrowRight')show(index+1);if(e.key==='ArrowLeft')show(index-1)};
+viewer.ontouchstart=e=>start=e.touches[0].clientX;
+viewer.ontouchend=e=>{const dx=e.changedTouches[0].clientX-start;if(Math.abs(dx)>55)show(index+(dx>0?-1:1))};
+</script></body></html>

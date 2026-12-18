@@ -3,7 +3,11 @@ use image::{
     imageops::{FilterType, sample_bilinear},
 };
 
-use crate::AppResult;
+use crate::{
+    AppResult,
+    domain::{BouquetDesign, BouquetStyle, Vessel},
+};
+mod ceramics;
 
 // Ranked stems: lateral reach and tip height, in canvas units.
 fn arrangement(count: usize) -> &'static [(f32, f32)] {
@@ -39,31 +43,91 @@ fn arrangement(count: usize) -> &'static [(f32, f32)] {
     }
 }
 
-pub(super) fn paint(canvas: &mut RgbImage, artwork: &[RgbaImage]) -> AppResult<()> {
+fn composition(style: BouquetStyle, count: usize) -> &'static [(f32, f32)] {
+    match style {
+        BouquetStyle::Round => arrangement(count),
+        BouquetStyle::Chinese => &[
+            (-0.055, 0.26),
+            (0.18, 0.065),
+            (-0.32, 0.33),
+            (0.29, 0.47),
+            (-0.14, 0.48),
+        ],
+        BouquetStyle::Ikebana => &[(-0.03, 0.38), (0.16, 0.09), (-0.31, 0.56)],
+        BouquetStyle::Meadow => &[
+            (0.02, 0.238),
+            (-0.12, 0.055),
+            (-0.35, 0.31),
+            (0.365, 0.35),
+            (0.236, 0.157),
+            (-0.18, 0.42),
+            (0.16, 0.425),
+        ],
+        BouquetStyle::Single => &[
+            (-0.04, 0.065),
+            (-0.22, 0.16),
+            (0.2, 0.205),
+            (-0.13, 0.385),
+            (0.10, 0.345),
+        ],
+    }
+}
+
+pub(super) fn paint(
+    canvas: &mut RgbImage,
+    artwork: &[RgbaImage],
+    design: BouquetDesign,
+) -> AppResult<()> {
     if artwork.is_empty() {
         return Ok(());
     }
     let (width, height) = (canvas.width() as f32, canvas.height() as f32);
-    let center = width * 0.50;
+    let center = width
+        * match design.style {
+            BouquetStyle::Ikebana => 0.555,
+            BouquetStyle::Chinese => 0.525,
+            _ => 0.5,
+        };
     let base = (height * 0.968).round() as u32;
-
-    let vase = image::load_from_memory_with_format(
-        include_bytes!("../../../assets/flowers/blue-white-vase.png"),
-        image::ImageFormat::Png,
-    )?;
-    let vase_height = (height * 0.245).min(width * 0.44);
-    let vase = vase
+    let vessel = design.vessel();
+    let vase = if vessel == Vessel::Porcelain {
+        let vase_height = (height * 0.245).min(width * 0.44);
+        image::load_from_memory_with_format(
+            include_bytes!("../../../assets/flowers/blue-white-vase.png"),
+            image::ImageFormat::Png,
+        )?
         .resize_exact(
             (vase_height * 1.04) as u32,
             vase_height as u32,
             FilterType::Lanczos3,
         )
-        .to_rgba8();
-    let vase_left = (canvas.width() - vase.width()) / 2;
+        .to_rgba8()
+    } else {
+        ceramics::render(vessel, width, height)
+    };
+    let vase_left = (center - vase.width() as f32 * 0.5).round() as u32;
     let vase_top = base - vase.height();
-    let rim_y = (vase.height() as f32 * 0.026).round() as u32;
+    let rim_y = (vase.height() as f32
+        * match vessel {
+            Vessel::Basin => 0.16,
+            Vessel::Clay => 0.062,
+            Vessel::Celadon => 0.038,
+            _ => 0.026,
+        })
+    .round() as u32;
     let mouth = vase.width() as f32 * 0.20;
-    let root_y = (vase_top + rim_y) as f32 + vase.height() as f32 * 0.012;
+    let root_y = (vase_top + rim_y) as f32
+        + vase.height() as f32
+            * match vessel {
+                Vessel::Basin => 0.13,
+                Vessel::Clay | Vessel::Celadon => 0.03,
+                _ => 0.012,
+            };
+    let front = if vessel == Vessel::Basin {
+        rim_y + (vase.height() as f32 * 0.11) as u32
+    } else {
+        rim_y
+    };
 
     ellipse(
         canvas,
@@ -73,18 +137,47 @@ pub(super) fn paint(canvas: &mut RgbImage, artwork: &[RgbaImage]) -> AppResult<(
         height * 0.015,
         [81, 85, 81, 46],
     );
-    paint_vase_rows(canvas, &vase, vase_left, vase_top, 0..rim_y);
+    paint_vase_rows(canvas, &vase, vase_left, vase_top, 0..front);
 
     let spread = (width * 0.91).min(height * 1.65);
-    let recipe = arrangement(artwork.len());
+    let recipe = if artwork.len() == 1 && design.style != BouquetStyle::Single {
+        arrangement(1)
+    } else {
+        composition(design.style, artwork.len())
+    };
+    let single = design.style == BouquetStyle::Single;
+    let mirrored = single.then(|| image::imageops::flip_horizontal(&artwork[0]));
     // Paint tall supporting stems first. The front row overlaps the neck,
     // then the lip of the vase hides the cut ends.
-    for index in [5, 1, 4, 2, 3, 0, 6, 7, 8] {
+    let order = match design.style {
+        BouquetStyle::Round => &[5, 1, 4, 2, 3, 0, 6, 7, 8][..],
+        BouquetStyle::Single => &[0, 1, 2, 3, 4],
+        BouquetStyle::Meadow => &[4, 1, 2, 3, 0, 5, 6],
+        _ => &[1, 2, 3, 0, 4, 5, 6],
+    };
+    for &index in order {
         let Some(&(out, y)) = recipe.get(index) else {
             continue;
         };
-        let flower = &artwork[index];
+        let flower = if single {
+            if index % 2 == 0 {
+                &artwork[0]
+            } else {
+                mirrored.as_ref().unwrap()
+            }
+        } else if let Some(flower) = artwork.get(index) {
+            flower
+        } else {
+            continue;
+        };
         let root_x = center + out * mouth;
+        // Scale reach to the available space above the lip for low and tall vessels.
+        let reach = if vessel == Vessel::Basin { 0.78 } else { 1.0 };
+        let y = if vessel == Vessel::Basin {
+            y + 0.055
+        } else {
+            y
+        };
         place_stem(
             canvas,
             flower,
@@ -92,11 +185,11 @@ pub(super) fn paint(canvas: &mut RgbImage, artwork: &[RgbaImage]) -> AppResult<(
                 root_x,
                 root_y + if index == 8 { height * 0.072 } else { 0.0 },
             ),
-            (center + out * spread, height * y),
+            (center + out * spread * reach, height * y),
         );
     }
 
-    paint_vase_rows(canvas, &vase, vase_left, vase_top, rim_y..vase.height());
+    paint_vase_rows(canvas, &vase, vase_left, vase_top, front..vase.height());
     Ok(())
 }
 
@@ -237,4 +330,20 @@ mod tests {
             }
         }
     }
+}
+
+#[test]
+fn render_every_style_and_vessel_on_narrow_and_wide_canvases() -> AppResult<()> {
+    let flower = RgbaImage::from_pixel(20, 50, Rgba([160, 40, 60, 255]));
+    for &(style, _, _) in BouquetStyle::OPTIONS {
+        for &(vessel, _, _) in Vessel::OPTIONS {
+            let design = BouquetDesign { style, vessel };
+            for (w, h) in [(160, 320), (400, 160)] {
+                let mut canvas = RgbImage::new(w, h);
+                paint(&mut canvas, &vec![flower.clone(); design.limit()], design)?;
+                assert!(canvas.pixels().any(|p| p[0] > 100));
+            }
+        }
+    }
+    Ok(())
 }

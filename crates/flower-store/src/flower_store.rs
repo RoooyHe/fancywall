@@ -5,11 +5,20 @@ use rusqlite::{Connection, OptionalExtension};
 use flower_data::DemoFlowerRepository;
 use flower_domain::{
     AppResult, FlowerRepository,
-    domain::{DisplayMode, PlateLayout},
+    domain::{BouquetDesign, BouquetStyle, DisplayMode, PlateLayout, Vessel},
     flower::Flower,
 };
 
 pub struct SqliteFlowerStore(Connection);
+
+mod gallery;
+pub use gallery::GalleryItem;
+
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BouquetChoice {
+    pub offset: u32,
+    pub locked_day: Option<i32>,
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PanelOptions {
@@ -28,6 +37,9 @@ pub struct FrameRuntime {
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct FramePreferences {
+    pub calendar: bool,
+    pub design: BouquetDesign,
+    pub daily: bool,
     pub mode: DisplayMode,
     pub layout: PlateLayout,
     pub region: Option<String>,
@@ -68,6 +80,11 @@ impl SqliteFlowerStore {
                 month INTEGER CHECK (month BETWEEN 1 AND 12),
                 mock_snapshot INTEGER CHECK (mock_snapshot BETWEEN 0 AND 2)
             );
+            CREATE TABLE IF NOT EXISTS bouquet_choice (
+                id INTEGER PRIMARY KEY CHECK(id=1),
+                rotation INTEGER NOT NULL DEFAULT 0,
+                locked_day INTEGER
+            );
             CREATE TABLE IF NOT EXISTS panel_options (
                 id INTEGER PRIMARY KEY CHECK(id=1),
                 brightness INTEGER NOT NULL CHECK(brightness BETWEEN -50 AND 50),
@@ -81,6 +98,7 @@ impl SqliteFlowerStore {
                 error TEXT
             );",
         )?;
+        transaction.execute_batch(gallery::SCHEMA)?;
         crate::records::migrate(&transaction)?;
         let has_mode: bool = transaction.query_row(
             "SELECT EXISTS(SELECT 1 FROM pragma_table_info('frame_preferences') WHERE name = 'mode')",
@@ -93,6 +111,27 @@ impl SqliteFlowerStore {
                  CHECK (mode IN ('seasonal', 'market', 'botanical'));",
             )?;
         }
+        for (column, default) in [("bouquet_style", "round"), ("vessel", "auto")] {
+            let exists: bool = transaction.query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info('frame_preferences') WHERE name=?1)",
+                [column],
+                |row| row.get(0),
+            )?;
+            if !exists {
+                transaction.execute_batch(&format!("ALTER TABLE frame_preferences ADD COLUMN {column} TEXT NOT NULL DEFAULT '{default}'"))?;
+            }
+        }
+        let has_calendar:bool=transaction.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('frame_preferences') WHERE name='calendar')",[],|row|row.get(0))?;
+        if !has_calendar {
+            transaction.execute_batch("ALTER TABLE frame_preferences ADD COLUMN calendar INTEGER NOT NULL DEFAULT 0 CHECK(calendar IN (0,1))")?;
+        }
+        let has_daily: bool = transaction.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('frame_preferences') WHERE name = 'daily')",
+            [], |row| row.get(0),
+        )?;
+        if !has_daily {
+            transaction.execute_batch("ALTER TABLE frame_preferences ADD COLUMN daily INTEGER NOT NULL DEFAULT 0 CHECK(daily IN (0,1))")?;
+        }
         let has_layout: bool = transaction.query_row(
             "SELECT EXISTS(SELECT 1 FROM pragma_table_info('frame_preferences') WHERE name = 'layout')",
             [],
@@ -104,6 +143,13 @@ impl SqliteFlowerStore {
                  CHECK (layout IN ('tiled', 'bouquet'));",
             )?;
         }
+        transaction.execute_batch(
+            "CREATE TRIGGER IF NOT EXISTS reset_bouquet_choice
+             AFTER UPDATE ON frame_preferences
+             WHEN NEW.daily=0 OR NEW.region IS NOT OLD.region OR NEW.month IS NOT OLD.month
+                  OR NEW.mode<>OLD.mode OR NEW.layout<>OLD.layout
+             BEGIN DELETE FROM bouquet_choice WHERE id=1; END;",
+        )?;
         for flower in DemoFlowerRepository.list()? {
             crate::records::seed_if_missing(&transaction, &flower)?;
         }
@@ -142,10 +188,11 @@ impl SqliteFlowerStore {
         Ok(self
             .0
             .query_row(
-                "SELECT region, month, mock_snapshot, mode, layout FROM frame_preferences WHERE id = 1",
+                "SELECT region, month, mock_snapshot, mode, layout, daily, bouquet_style,vessel,calendar FROM frame_preferences WHERE id = 1",
                 [],
                 |row| {
                     Ok(FramePreferences {
+                        calendar:row.get(8)?,daily: row.get(5)?,design:BouquetDesign{style:BouquetStyle::from_key(&row.get::<_,String>(6)?).unwrap_or_default(),vessel:Vessel::from_key(&row.get::<_,String>(7)?).unwrap_or_default()},
                         region: row.get(0)?,
                         month: row.get(1)?,
                         mock_snapshot: row.get(2)?,
@@ -156,6 +203,41 @@ impl SqliteFlowerStore {
             )
             .optional()?
             .unwrap_or_default())
+    }
+
+    pub fn bouquet_choice(&self) -> AppResult<BouquetChoice> {
+        Ok(self
+            .0
+            .query_row(
+                "SELECT rotation,locked_day FROM bouquet_choice WHERE id=1",
+                [],
+                |row| {
+                    Ok(BouquetChoice {
+                        offset: row.get(0)?,
+                        locked_day: row.get(1)?,
+                    })
+                },
+            )
+            .optional()?
+            .unwrap_or_default())
+    }
+
+    pub fn change_bouquet(
+        &self,
+        expected: BouquetChoice,
+        choice: BouquetChoice,
+    ) -> AppResult<bool> {
+        let tx = self.0.unchecked_transaction()?;
+        let prefs = self.frame_preferences()?;
+        if !prefs.daily || self.bouquet_choice()? != expected {
+            return Ok(false);
+        }
+        tx.execute(
+            "INSERT OR REPLACE INTO bouquet_choice(id,rotation,locked_day) VALUES(1,?1,?2)",
+            (choice.offset, choice.locked_day),
+        )?;
+        tx.commit()?;
+        Ok(true)
     }
 
     pub fn panel_options(&self) -> AppResult<PanelOptions> {
@@ -196,10 +278,10 @@ impl SqliteFlowerStore {
     pub fn save_frame_preferences(&self, preferences: &FramePreferences) -> AppResult<()> {
         preferences.validate()?;
         self.0.execute(
-            "INSERT INTO frame_preferences (id, region, month, mock_snapshot, mode, layout) VALUES (1, ?1, ?2, ?3, ?4, ?5)
+            "INSERT INTO frame_preferences (id, region, month, mock_snapshot, mode, layout, daily, bouquet_style,vessel,calendar) VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
              ON CONFLICT(id) DO UPDATE SET region = excluded.region,
-                month = excluded.month, mock_snapshot = excluded.mock_snapshot, mode = excluded.mode, layout = excluded.layout",
-            (&preferences.region, preferences.month, preferences.mock_snapshot, preferences.mode.key(), preferences.layout.key()),
+                month = excluded.month, mock_snapshot = excluded.mock_snapshot, mode = excluded.mode, layout = excluded.layout, daily = excluded.daily, bouquet_style=excluded.bouquet_style,vessel=excluded.vessel,calendar=excluded.calendar",
+            (&preferences.region, preferences.month, preferences.mock_snapshot, preferences.mode.key(), preferences.layout.key(), preferences.daily,preferences.design.style.key(),preferences.design.vessel.key(),preferences.calendar),
         )?;
         Ok(())
     }

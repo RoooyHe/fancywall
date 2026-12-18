@@ -17,6 +17,7 @@ pub struct FrameRequest {
 impl FrameRequest {
     fn same_picture(&self, other: &Self) -> bool {
         self.layout == other.layout
+            && self.plate.design == other.plate.design
             && self.size == other.size
             && self
                 .plate
@@ -223,6 +224,7 @@ mod tests {
             Ok(FrameRequest {
                 mode: DisplayMode::Seasonal,
                 plate: FlowerPlate {
+                    design: Default::default(),
                     region: "昆明".into(),
                     specimens,
                     mock_sales: false,

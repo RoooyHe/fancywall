@@ -34,6 +34,30 @@ pub struct PlateAssessment {
     pub decision: PlateDecision,
 }
 
+// Input is sorted by stable flower ID. Rotate the lead and, if we have
+// spare flowers, leave yesterday's lead out of today's arrangement.
+fn arrange_daily(pool: &mut [usize], day: u32) {
+    let n = pool.len();
+    if n < 2 {
+        return;
+    }
+    pool.rotate_left(day as usize % n);
+    let end = if n > PlateLayout::Bouquet.specimen_limit() {
+        n - 1
+    } else {
+        n
+    };
+    // Fixed integer arithmetic keeps the same arrangement on desktop and Pi.
+    let mut seed = u64::from(day) + 1;
+    for i in (2..end).rev() {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        let j = 1 + ((seed >> 32) as usize % i);
+        pool.swap(i, j);
+    }
+}
+
 pub struct SceneService<R> {
     flowers: R,
 }
@@ -90,6 +114,33 @@ impl<R: FlowerRepository> SceneService<R> {
         sales: &[(&str, u32)],
         layout: PlateLayout,
     ) -> crate::AppResult<(FlowerPlate, Vec<PlateAssessment>)> {
+        self.plan(mode, selection, sales_region, sales, layout, None)
+    }
+
+    pub fn daily_bouquet(
+        &self,
+        selection: SceneSelection<'_>,
+        day: u32,
+    ) -> crate::AppResult<(FlowerPlate, Vec<PlateAssessment>)> {
+        self.plan(
+            DisplayMode::Seasonal,
+            selection,
+            "",
+            &[],
+            PlateLayout::Bouquet,
+            Some(day),
+        )
+    }
+
+    fn plan(
+        &self,
+        mode: DisplayMode,
+        selection: SceneSelection<'_>,
+        sales_region: &str,
+        sales: &[(&str, u32)],
+        layout: PlateLayout,
+        day: Option<u32>,
+    ) -> crate::AppResult<(FlowerPlate, Vec<PlateAssessment>)> {
         validate_month(selection.month)?;
         let region = selection.region.unwrap_or("昆明");
         let selection = SceneSelection {
@@ -140,6 +191,9 @@ impl<R: FlowerRepository> SceneService<R> {
             let index = selection.slot % eligible.len();
             eligible = vec![eligible[index]];
         } else {
+            if let Some(day) = day {
+                arrange_daily(&mut eligible, day);
+            }
             eligible.truncate(layout.specimen_limit());
         }
 
@@ -153,6 +207,7 @@ impl<R: FlowerRepository> SceneService<R> {
         }
         Ok((
             FlowerPlate {
+                design: Default::default(),
                 region: region.into(),
                 specimens,
                 mock_sales,
@@ -468,5 +523,27 @@ mod tests {
                 .is_empty()
         );
         Ok(())
+    }
+}
+
+#[test]
+fn daily_rotation_is_repeatable_and_excludes_yesterdays_lead_when_possible() {
+    for n in 0..=20 {
+        let plan = |day| {
+            let mut pool: Vec<_> = (0..n).collect();
+            arrange_daily(&mut pool, day);
+            pool.truncate(PlateLayout::Bouquet.specimen_limit());
+            pool
+        };
+        for day in 1..=366 {
+            let today = plan(day);
+            assert_eq!(today, plan(day));
+            if n > 1 {
+                assert_ne!(today[0], plan(day - 1)[0]);
+            }
+            if n > today.len() {
+                assert!(!today.contains(&plan(day - 1)[0]));
+            }
+        }
     }
 }

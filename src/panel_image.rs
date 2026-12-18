@@ -70,6 +70,13 @@ pub fn dither(gray: &mut GrayImage, options: PanelOptions) {
 pub fn render(options: PanelOptions) -> AppResult<GrayImage> {
     let store = project_database()?;
     let settings = FrameSettings::from_store(&store)?;
+    render_settings(store, &settings, options)
+}
+pub fn render_settings(
+    store: crate::flower_store::SqliteFlowerStore,
+    settings: &FrameSettings,
+    options: PanelOptions,
+) -> AppResult<GrayImage> {
     let (mode, scene) = settings.display_plate(&SceneService::new(store))?;
     if scene.specimens.is_empty() {
         return Err("empty selection, keeping previous picture".into());

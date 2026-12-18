@@ -246,7 +246,86 @@ pub const MAX_PLATE_SPECIMENS: usize = 18;
 /// Ordered illustrated specimens and context for the display surface.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FlowerPlate {
+    pub design: BouquetDesign,
     pub region: String,
     pub specimens: Vec<crate::flower::FlowerImage>,
     pub mock_sales: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum BouquetStyle {
+    #[default]
+    Round,
+    Chinese,
+    Ikebana,
+    Meadow,
+    Single,
+}
+impl BouquetStyle {
+    pub const OPTIONS: &'static [(Self, &'static str, &'static str)] = &[
+        (Self::Round, "round", "欧式圆形"),
+        (Self::Chinese, "chinese", "中式瓶花"),
+        (Self::Ikebana, "ikebana", "日式花道"),
+        (Self::Meadow, "meadow", "自然野花"),
+        (Self::Single, "single", "单品花束"),
+    ];
+    pub fn key(self) -> &'static str {
+        Self::OPTIONS.iter().find(|v| v.0 == self).unwrap().1
+    }
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::OPTIONS.iter().find(|v| v.1 == key).map(|v| v.0)
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Vessel {
+    #[default]
+    Auto,
+    Porcelain,
+    Celadon,
+    Basin,
+    Clay,
+}
+impl Vessel {
+    pub const OPTIONS: &'static [(Self, &'static str, &'static str)] = &[
+        (Self::Auto, "auto", "随风格搭配"),
+        (Self::Porcelain, "porcelain", "青花瓷瓶"),
+        (Self::Celadon, "celadon", "青瓷长颈瓶"),
+        (Self::Basin, "basin", "墨釉浅水盘"),
+        (Self::Clay, "clay", "赤陶罐"),
+    ];
+    pub fn key(self) -> &'static str {
+        Self::OPTIONS.iter().find(|v| v.0 == self).unwrap().1
+    }
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::OPTIONS.iter().find(|v| v.1 == key).map(|v| v.0)
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct BouquetDesign {
+    pub style: BouquetStyle,
+    pub vessel: Vessel,
+}
+impl BouquetDesign {
+    pub fn limit(self) -> usize {
+        match self.style {
+            BouquetStyle::Round => 9,
+            BouquetStyle::Chinese => 5,
+            BouquetStyle::Ikebana => 3,
+            BouquetStyle::Meadow => 7,
+            BouquetStyle::Single => 1,
+        }
+    }
+    pub fn vessel(self) -> Vessel {
+        if self.vessel != Vessel::Auto {
+            return self.vessel;
+        }
+        match self.style {
+            BouquetStyle::Round => Vessel::Porcelain,
+            BouquetStyle::Chinese | BouquetStyle::Single => Vessel::Celadon,
+            BouquetStyle::Ikebana => Vessel::Basin,
+            BouquetStyle::Meadow => Vessel::Clay,
+        }
+    }
 }
